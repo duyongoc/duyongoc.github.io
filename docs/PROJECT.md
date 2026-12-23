@@ -36,10 +36,11 @@ doc_build_layout.md        how to edit build_layout.txt, bake it, publish it
 doc_build_links.md         how to edit build_links.txt, bake it, publish it
 docs/PROJECT.md            this file
 docs/decisions.md          the working out — prop tunings and the change logs
-images/thumb/              66 project thumbnails (2 per project)
+images/thumb/              66 project thumbnails (2 per project): the .jpg is the
+                           source, wallsheet.py encodes the .webp the pages show
 images/athena.webp         employer lockup, drawn into the centre monitor's face
 images/duyon.webp          the card the Athena readout shows on hover
-tools/                     eleven Python scripts. portfolio.py is what the
+tools/                     thirteen Python scripts. portfolio.py is what the
                            others read the data through; wallsheet.py bakes the
                            walls and `--check`s them; links.py writes the links
                            into portfolio-data.js and `--check`s them;
@@ -1517,11 +1518,27 @@ already solved — do not "fix" portrait framing by changing the FOV.**
 ### Failure paths
 
 - **WebGL missing** → `#nogl` card with a link to the 2D archive.
-- **Boot exception** → caught before the module runs, printed into the loading
-  card rather than leaving a black screen.
-- **A model never arrives** → `setTimeout(() => modelsIn = true, 8000)`. Nothing
-  behind the loading screen depends on the props, and a corrupt `.glb` once
-  left the room permanently behind a Loading card.
+- **WebGL lost mid-visit** (`webglcontextlost`, usually a phone short of memory)
+  → the poster comes back over the dead canvas. If the context returns, three.js
+  rebuilds and the room carries on; if not within `LOST_MS`, `#lost` offers a
+  reload and the 2D archive. Panels are DOM and stay usable throughout.
+- **Boot exception, or a script that never downloads** → `bootFailed()` writes it
+  into the loading chip. The poster, the CV button and View 2D stay usable.
+- **A model never arrives** → nothing waits for it. `later()` opens the next tier
+  when the current one settles, or after `STALL_MS` with nothing settling, and
+  the poster lifts after `POSTER_MS` whatever has or has not loaded.
+
+### Load order
+
+The first thing on screen is `poster.webp` (`poster-tall.webp` in portrait), a
+still of the room from the arrival pose. It sits over the canvas and under the
+interface, and the room replaces it once tier 0 has landed, when the visitor
+touches the room, or after `POSTER_MS`. Props and pictures then fade in as they
+complete. Which tier a prop belongs to is the `TIER` map next to `later()`.
+
+Two things keep the hand-over invisible: the camera starts at rest at the pose
+the poster was shot from, and a first visit starts at `POSTER_H`. Change the
+arrival pose, `fit()` or that hour and `tools/poster.py` has to be run again.
 
 ### QA harness
 
@@ -1542,7 +1559,7 @@ panel — see the wall section. The centre monitor has not had a row since it st
 one.
 
 Driving it needs real CDP, not `--virtual-time-budget`. Under virtual time the
-`.glb` fetches never settle, `modelsIn` stays false, the boot card never lifts
+`.glb` fetches never settle, `modelsIn` stays false, the harness never starts
 and `--dump-dom` captures an empty `#qa`. `scratchpad/cdp.py` in the session
 that last ran this is a stdlib-only socket WebSocket, about 80 lines — attach to
 `/json`, `Runtime.evaluate` a poll on `#qa`'s `innerHTML`, read the table out
@@ -1681,9 +1698,11 @@ static with no build step, so every output below is a file in the repository.
 | File | Tool | Rebuild when |
 | --- | --- | --- |
 | the `links` and `tags` of `demos/portfolio-data.js` | `tools/links.py` | `build_links.txt` changes |
-| `wall.jpg`, `wall-left.jpg`, `wall-right.jpg`, `wall-layout.js` | `tools/wallsheet.py` | `build_layout.txt`, a title, a thumbnail, or a category colour in `CAT` changes |
-| `badge.jpg`, `avatar.jpg` | `tools/badge.py` | the photo or the ID details change |
+| `wall.webp`, `wall-left.webp`, `wall-right.webp`, `wall-layout.js` | `tools/wallsheet.py` | `build_layout.txt`, a title, a thumbnail, or a category colour in `CAT` changes |
+| `badge.jpg`, `portrait.webp`, `avatar.webp`, `avatar.jpg` | `tools/badge.py` | the photo or the ID details change |
 | `og.jpg` | `tools/ogimage.py` | the room's look changes — this is the link preview |
+| `poster.webp`, `poster-tall.webp` | `tools/poster.py` | the room's look or arrival pose changes — this is what shows while it loads |
+| `cybercity.webp`, `scifi.webp` | `tools/atlastint.py` | the `.png` beside them changes |
 | `cybercity.png`, `scifi.png` | `tools/atlastint.py` | never, unless a new Synty pack is added |
 | `clips/*.mp4` | `tools/clips.py` | a wall hero changes, or its video is re-cut |
 | `sofacat.glb` | `tools/sculptglb.py cat` | never, unless the cat is replaced |
@@ -1814,31 +1833,25 @@ it is ever replaced:
 | Asset | Raw | Notes |
 | --- | --- | --- |
 | `lib/three.module.min.js` | 671K | ~170K gzipped |
-| `room-3d.html` | 429K | ~110K gzipped |
-| `cybercity.png` + `scifi.png` | 702K | two 1024² palette atlases |
+| `room-3d.html` | ~470K | ~170K gzipped |
+| `cybercity.webp` + `scifi.webp` | 149K | two 1024² palette atlases, lossless, with what no placed model reaches blanked out |
+| `poster.webp` or `poster-tall.webp` | 42K / 36K | one of them, by orientation |
 | all `.glb` props | 865K | 21 files; `sofacat.glb` is 196K and `chairplush.glb` 25K of that |
-| `wall.jpg` (+ left, right) | 279K + 219K | 1600×735, 560×1029, 560×1372 |
+| `wall.webp` (+ left, right) | 176K + 115K | 1600×735, 560×1029, 560×1372 |
 | `portfolio-data.js` | 21K | |
 | `portfolio-shared.js` | 7K | |
 | `room/sound.js` + `room/math.js` | 17K | |
 | `clips/` (30 files) | 2.8M | **not in the boot payload** — hover only, lazy |
 
-Roughly 3.2 MB before thumbnails. **These numbers were 2.9× wrong here for a
+Roughly 1.4 MB transferred for a first visit, gzipped. **These numbers were 2.9× wrong here for a
 while** — `room-3d.html` was written down as 156K when it was 429K — which is
 worth noting because this table is what the "is it worth optimising X" argument
 gets made from, and it was being made against a file two thirds of which was
 not being counted.
 
-**The cheapest remaining win is the two atlases** — they are flat-shaded
-palette sheets stored as full RGB (15.3k and 13.2k distinct colours).
-Palette-quantising them should cut them substantially. Measure before and
-after: these are sampled with `NearestFilter`, so banding that linear filtering
-would hide will be visible.
-
-The second is `room-3d.html` itself, which is now the third largest thing on
-the boot path. Not by minifying it — that would cost every comment in the file,
-which is most of what it is for — but by continuing to lift pieces into
-`demos/room/`, where they at least become separately cacheable.
+**Pages serves this branch as it is**, comments included, and they are more than
+half of `room-3d.html` gzipped. `tools/build.py` writes a copy without them to
+`_site/`. Nothing runs it or publishes that copy automatically.
 
 ---
 
@@ -2033,8 +2046,9 @@ should not still be asked. The controls hint (`#onboard`) is held behind it and
 released by whichever of those happens, since two cards asking two different
 things in the same corner is not a layout the hud has.
 
-The card sits at `z-index:8`, under `#load` (9) and `#nogl` (20). That is not
-arbitrary: it means the card waits out the boot overlay without a timer, and a
+The card is opened by `greet()` when the poster lifts, so the CV button behind
+it is never inert while the room is still loading. It sits at `z-index:8`, under
+`#nogl` (20): a
 device that could not start WebGL shows the WebGL message rather than an
 invitation to rotate something that is not going to render either way.
 
@@ -2052,7 +2066,7 @@ invitation to rotate something that is not going to render either way.
   regenerates `demos/wall-layout.js` in memory and compares it with the
   committed one, which is the "edited the layout and forgot to re-bake" case —
   previously detectable only by looking at the wall and noticing nothing had
-  happened. It deliberately does not diff the JPEGs: they are drawn with
+  happened. It deliberately does not diff the sheets: they are drawn with
   whatever fonts the machine has, so their bytes are not reproducible across
   machines and a pixel diff would go red for reasons that have nothing to do
   with the change.
@@ -2112,7 +2126,7 @@ invitation to rotate something that is not going to render either way.
   A thumbnail is named by `thumb()` rewriting an image path and a preview by
   `CLIP_OF` handing back a slug, so neither URL moves when the file behind it is
   re-cropped or re-cut, and a browser holding the old bytes has no way to find
-  out. Where it shows is the wall: the cover is baked into a JPEG that carries
+  out. Where it shows is the wall: the cover is baked into a sheet that carries
   `WALL_SHEET_V` and updates, while the readout that opens over it and the panel
   behind that go on playing the previous cut and drawing the previous crop —
   which reads as the room zooming to a stale picture, and is how it was
@@ -2200,7 +2214,8 @@ invitation to rotate something that is not going to render either way.
   with it — `#qa=1` fails on the aspect if you forget. Below about 90 screen
   pixels a cover stops reading as a screenshot, which is what ruled out the
   original 8x5.
-- **`og.jpg` is a photograph of the back wall.** `tools/ogimage.py` crops a real
+- **`og.jpg` and the posters are photographs of the back wall.** Re-run
+  `tools/poster.py` for the posters. `tools/ogimage.py` crops a real
   headless capture of the room, so reordering zone 1 makes the link preview
   wrong. Nothing can detect this; `tools/wallsheet.py` prints a reminder and
   that is all it can do. `tools/og-source.png` is gitignored, so there is no

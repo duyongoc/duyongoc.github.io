@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="booting">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
@@ -24,15 +24,19 @@
 <meta name="theme-color" content="#04060c">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2304060c'/%3E%3Ccircle cx='16' cy='16' r='7' fill='none' stroke='%235ad0ff' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='2.5' fill='%23ff5aa0'/%3E%3C/svg%3E">
-<!-- ?v= on both: see MODEL_V below. It has to be here too or the preload is a
-     different URL from the one the loader asks for, and the warm copy is
-     fetched, parked and never read. -->
-<link rel="preload" as="fetch" href="demos/models/desk.glb?v=2" crossorigin>
-<!-- three's TextureLoader sets crossOrigin="anonymous", so a preload without it
-     is a different request in the browser's eyes: it does not match, the warm
-     copy goes unused, and the atlas is fetched twice. Measured: two requests
-     for cybercity.png where there should be one. -->
-<link rel="preload" as="image" href="demos/models/cybercity.png?v=2" crossorigin>
+<!-- The poster is what a visitor sees until the room can draw itself, so it is
+     the one image allowed to compete with the scripts. No model or atlas is
+     preloaded: nothing can use one before three.js has run, and asking early
+     only takes bandwidth away from it. -->
+<link rel="preload" as="image" href="demos/models/poster.webp" media="(orientation:landscape)" fetchpriority="high">
+<link rel="preload" as="image" href="demos/models/poster-tall.webp" media="(orientation:portrait)" fetchpriority="high">
+<!-- The module graph hangs off an inline script at the foot of this file, so
+     without these the browser cannot know about it until the whole page is in. -->
+<link rel="modulepreload" href="demos/lib/three.module.min.js">
+<link rel="modulepreload" href="demos/lib/GLTFLoader.js">
+<link rel="modulepreload" href="demos/lib/BufferGeometryUtils.js">
+<link rel="modulepreload" href="demos/room/math.js">
+<link rel="modulepreload" href="demos/room/sound.js">
 <style>
 :root{
   --paper:#eaf2ff; --acc:#ff5aa0; --cy:#5ad0ff;
@@ -947,19 +951,42 @@ html.touch #hudX:active{background:var(--hc);color:#04121c}
   #gh nav u{display:block}
 }
 
-#load{position:fixed;inset:0;z-index:9;display:grid;place-items:center;background:#04060c;
-  transition:opacity .8s;font:600 10px/1.5 var(--mono);letter-spacing:.2em;
-  text-transform:uppercase;color:#aabbd0;text-align:center;padding:24px}
-#load.off{opacity:0;pointer-events:none}
-.boot{width:min(390px,100%);padding:22px;border:1px solid rgba(90,208,255,.3);
-  background:rgba(7,11,22,.84);clip-path:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px)}
-.boot-k{color:var(--cy);font-size:9px}.boot b{display:block;color:var(--paper);font-size:13px;margin-top:9px}
-.boot span{display:block;margin-top:6px}.boot-bar{height:2px;background:#17243a;margin:16px 0;overflow:hidden}
-.boot-bar i{display:block;width:42%;height:100%;background:var(--cy);box-shadow:0 0 12px var(--cy);
-  animation:boot 1.25s ease-in-out infinite alternate}
-.boot a{display:inline-flex;min-height:42px;align-items:center;padding:0 13px;border:1px solid rgba(255,90,160,.55);
-  color:#ffd0e2;letter-spacing:.12em}
-@keyframes boot{from{transform:translateX(-100%)}to{transform:translateX(240%)}}
+/* Over the canvas and under #vig and #ui, so the vignette and the hero sit on
+   the picture exactly as they sit on the room. Never takes a pointer: a drag
+   that starts on it has to reach the canvas. */
+#poster{position:fixed;inset:0;z-index:0;pointer-events:none;background:#04060c;
+  transition:opacity .9s,visibility 0s}
+#poster img{display:block;width:100%;height:100%;object-fit:cover}
+#poster.off{opacity:0;visibility:hidden;transition:opacity .9s,visibility 0s .9s}
+/* The graphics context is gone and the canvas with it. The poster comes back
+   and takes the pointer, so nobody taps a prop they cannot see. Panels are DOM
+   and keep working, which is why this sits under an open one. */
+html.gl-lost #poster{pointer-events:auto}
+html.gl-lost :is(#clock,#hint,#onboard,#tip,#hud){display:none!important}
+#lost{position:fixed;left:50%;top:42%;z-index:3;display:none;transform:translate(-50%,-50%);
+  width:min(330px,calc(100% - 32px));padding:18px;text-align:center;
+  background:rgba(6,9,20,.92);border:1px solid rgba(90,208,255,.4)}
+html.gl-lost #lost.on{display:block}
+#lost b{display:block;font:700 11px/1.4 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--cy)}
+#lost p{margin-top:8px;font-size:13px;color:#dbe8f7}
+#lost div{display:flex;gap:8px;justify-content:center;margin-top:14px}
+#lost :is(a,button){display:inline-flex;align-items:center;min-height:44px;padding:0 14px;cursor:pointer;
+  font:700 9px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;text-decoration:none;
+  background:none;border:1px solid rgba(255,255,255,.25);color:var(--paper)}
+#lost button{background:var(--cy);border-color:var(--cy);color:#04121c}
+/* Controls that only the module can answer stay out until it has. */
+#clock,#idxBtn,#hint,#vn{transition:opacity .4s}
+html.booting :is(#clock,#idxBtn,#hint,#vn,#onboard){opacity:0;pointer-events:none;visibility:hidden}
+#load{position:fixed;left:50%;bottom:calc(clamp(20px,3.4vh,30px) + var(--safe-bottom));z-index:4;
+  transform:translateX(-50%);width:min(300px,calc(100% - 32px));padding:11px 14px;pointer-events:none;
+  background:rgba(6,9,20,.72);border:1px solid rgba(90,208,255,.3);transition:opacity .4s;
+  font:600 9px/1.5 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:#c3d2e6}
+#load.off{opacity:0}
+.boot-row{display:flex;justify-content:space-between;gap:12px}
+.boot-row b{color:var(--cy);font-weight:700}
+.boot-bar{height:2px;background:#17243a;margin-top:8px;overflow:hidden}
+.boot-bar i{display:block;height:100%;background:var(--cy);transform:scaleX(0);transform-origin:0 50%;
+  transition:transform .35s}
 #onboard{position:absolute;left:50%;bottom:calc(112px + var(--safe-bottom));transform:translateX(-50%);
   width:min(360px,calc(100% - 28px));padding:12px 13px;display:none;align-items:center;gap:11px;
   pointer-events:auto;background:rgba(6,9,20,.92);border:1px solid rgba(90,208,255,.4);
@@ -975,8 +1002,7 @@ html.touch #hudX:active{background:var(--hc);color:#04121c}
    is the narrow read of a wide room. Turning the device is the only fix and it
    is the visitor's to make; nothing here takes the rotation, on any platform.
    A hint, not a gate — one button, and the room behind it is already running.
-   z-index 8 puts it under #load, so it waits out the boot overlay without a
-   timer, and under #nogl, so a device that could not start WebGL gets that
+   greet() opens it when the poster lifts. z-index 8 puts it under #nogl, so a device that could not start WebGL gets that
    message rather than an invitation to turn something that will not render.
    The gate is pointer:coarse, NOT .touch: MOBILE_GPU folds in a short-side
    test, so .touch is also true of a narrow desktop window, where there is no
@@ -1099,7 +1125,14 @@ html.touch #hudX:active{background:var(--hc);color:#04121c}
 @media (max-width:620px){#gh b{flex:1}}
 @media (max-height:520px) and (orientation:landscape){
   #hero{display:none}
+  /* The room needs this height for itself; the poster does not, and until the
+     room is up this is the only thing here saying whose page it is. */
+  html.booting #hero{display:block;bottom:calc(16px + var(--safe-bottom))}
+  html.booting #hero :is(.kick,.room){display:none}
+  html.booting #load{left:auto;right:calc(clamp(16px,3.4vw,44px) + var(--safe-right));transform:none;width:240px}
   #brand{top:calc(12px + var(--safe-top))}
+  /* the controls take this corner, and the bar below already shows a clock */
+  #vn{display:none}
   #idxBtn{top:calc(8px + var(--safe-top));bottom:auto}
   #gridBtn,#idx{top:calc(60px + var(--safe-top));bottom:auto}
   #idx{transform:translateY(-8px)}
@@ -1117,6 +1150,10 @@ html.touch #hudX:active{background:var(--hc);color:#04121c}
 
 <canvas id="cv" role="img" aria-label="Interactive 3D portfolio room" aria-describedby="roomHelp"></canvas>
 <p id="roomHelp" class="sr">Drag or swipe to look around. Use Open room content navigation to access every interactive object with a keyboard or screen reader.</p>
+<picture id="poster" aria-hidden="true">
+  <source media="(orientation:portrait)" srcset="demos/models/poster-tall.webp">
+  <img src="demos/models/poster.webp" alt="" fetchpriority="high">
+</picture>
 <div id="vig"></div>
 
 <div id="ui">
@@ -1134,7 +1171,7 @@ html.touch #hudX:active{background:var(--hc);color:#04121c}
          target="_blank" rel="noopener">View CV ↗</a>
       <button type="button" id="allBtn">All 33 builds</button>
     </div>
-    <p class="room">A whole day passes every ten minutes, and you arrive at a random hour. Drag or swipe to look around, then click or tap a glowing screen or prop.</p>
+    <p class="room">A whole day passes every ten minutes. Drag or swipe to look around, then click or tap a glowing screen or prop.</p>
   </div>
 
   <button id="idxBtn" aria-label="Open room content navigation" aria-expanded="false" aria-controls="idx">☰ Contents</button>
@@ -1188,12 +1225,49 @@ html.touch #hudX:active{background:var(--hc);color:#04121c}
     <button id="gx" title="Close (Esc)" aria-label="Close panel">✕</button></nav></div><div id="gb"></div></div>
 </div></div></div>
 
-<div id="load"><div class="boot">
-  <div class="boot-k">SYS // PERSONAL COMMAND DECK</div>
-  <b>Initializing room</b><span id="loadStatus">Geometry · textures · project archive</span>
-  <div class="boot-bar"><i></i></div>
-  <a href="demos/portfolio-2d.html">Open lightweight archive</a>
-</div></div>
+<div id="load">
+  <div class="boot-row"><span id="loadStatus" role="status">Loading 3D room</span><b id="loadPct" aria-hidden="true">0%</b></div>
+  <div class="boot-bar" aria-hidden="true"><i id="loadBar"></i></div>
+</div>
+<script>
+/* Everything here has to work while the module is still downloading, which is
+   the whole of a visit on a connection that never finishes it. */
+const bootEl=id=>document.getElementById(id);
+const booting=()=>document.documentElement.classList.contains('booting');
+let bootPct=0, bootDead=false;
+function bootProgress(f){
+  if(bootDead) return;
+  bootPct=Math.max(bootPct,Math.min(1,f));
+  bootEl('loadPct').textContent=Math.round(bootPct*100)+'%';
+  bootEl('loadBar').style.transform='scaleX('+bootPct+')';
+}
+function bootFailed(msg){
+  if(!booting()) return;
+  bootDead=true;
+  bootEl('loadStatus').textContent=msg; bootEl('loadStatus').style.color='#ff8ab7';
+  bootEl('loadPct').textContent='';
+}
+/* The flat page has the same builds. The module replaces this handler with the
+   one that opens the wall. */
+bootEl('allBtn').onclick=()=>{location.href='demos/portfolio-2d.html#index'};
+/* First half of the bar: the scripts. The second half is the module's. */
+try{
+  const want=new Set([...document.querySelectorAll('link[rel=modulepreload]')].map(l=>l.href));
+  const total=want.size;
+  new PerformanceObserver(list=>{
+    list.getEntries().forEach(e=>want.delete(e.name));
+    bootProgress(.5*(total-want.size)/total);
+  }).observe({type:'resource',buffered:true});
+}catch(_){ /* no observer: the bar starts moving when the module does */ }
+setTimeout(()=>{ if(booting()&&!bootDead)
+  bootEl('loadStatus').textContent='Slow network · 2D is ready' },15000);
+/* Capture, because a script that fails to download fires an error that does
+   not bubble. Images do the same and are not a boot failure. */
+addEventListener('error',e=>{
+  if(e instanceof ErrorEvent) bootFailed('Boot error: '+(e.message||e.error));
+  else if(e.target&&e.target.tagName==='SCRIPT') bootFailed('3D could not load · try 2D');
+},true);
+</script>
 <div id="rotate" role="dialog" aria-modal="true" aria-labelledby="rotateTitle" aria-hidden="true">
   <div class="card">
     <div class="ph" aria-hidden="true"></div>
@@ -1203,6 +1277,7 @@ html.touch #hudX:active{background:var(--hc);color:#04121c}
     <p class="stuck" id="rotateStuck"></p>
   </div>
 </div>
+<div id="lost" role="alert"></div>
 <div id="nogl"><div><p>This browser could not start WebGL.</p>
   <p style="margin-top:12px"><a href="demos/portfolio-2d.html">→ Open the 2D version instead</a></p></div></div>
 <div id="qa" role="dialog" aria-modal="true" aria-labelledby="qaTitle"></div>
@@ -1228,22 +1303,13 @@ html.touch #hudX:active{background:var(--hc);color:#04121c}
      every still and every preview is fetched at a path that does not move
      when the file behind it is re-cropped or re-cut, and a browser holding
      the old bytes has no way to find out. -->
-<script src="demos/asset-v.js?v=ff50ebb4"></script>
-<script src="demos/portfolio-shared.js?v=688f84f5"></script>
+<script src="demos/asset-v.js?v=030b666c"></script>
+<script src="demos/portfolio-shared.js?v=6fae293f"></script>
 <!-- Generated by tools/wallsheet.py from build_layout.txt, in the same
-     run that bakes models/wall*.jpg. A plain script rather than a fetch:
+     run that bakes models/wall*.webp. A plain script rather than a fetch:
      the module below builds its walls synchronously, and an await there
      would put a round trip on the boot path for 400 bytes. -->
-<script src="demos/wall-layout.js?v=3381f0d6"></script>
-<script>
-addEventListener('error',e=>{
-  const l=document.getElementById('load');
-  const s=document.getElementById('loadStatus');
-  if(l&&s&&!l.classList.contains('off')){
-    s.textContent='Boot error: '+(e.message||e.error);s.style.color='#ff8ab7';
-  }
-});
-</script>
+<script src="demos/wall-layout.js?v=c5aa9b71"></script>
 <script type="module">
 import * as T from './demos/lib/three.module.min.js';
 import {GLTFLoader} from './demos/lib/GLTFLoader.js';
@@ -1288,7 +1354,7 @@ const rotate=document.getElementById('rotate');
 /* Two cards asking for two different things at once is not a layout the hud
    has. How the phone is held comes before what the controls are, so the
    controls hint waits here and is released by whatever ends the rotate card. */
-let onboardPending=false;
+let onboardPending=false, askRotate=false;
 function showOnboard(){ if(onboardPending){onboardPending=false;onboard.classList.add('on')} }
 /* A visitor whose device has rotation locked at the OS level turns the phone
    and nothing happens, and the page cannot see that: iOS exposes no API for
@@ -1316,6 +1382,13 @@ let stuckTimer=0;
 function setRoomInert(on){
   cv.toggleAttribute('inert',on);
   document.getElementById('ui').toggleAttribute('inert',on);
+}
+/* Called when the poster lifts. The card makes the page behind it inert, and
+   the page behind the poster is the CV button, which has to keep working for
+   as long as the room is still on its way. */
+function greet(){
+  if(askRotate&&matchMedia('(orientation:portrait)').matches) showRotate();
+  else showOnboard();
 }
 function showRotate(){
   rotate.classList.add('on');
@@ -1348,8 +1421,7 @@ if(MOBILE_GPU){
   /* Not MOBILE_GPU: that is true of a narrow desktop window too, and there is
      no device to turn there. A pointer you can hold is the actual condition,
      and it is CAN_TOUCH, declared once at the top rather than restated here. */
-  if(CAN_TOUCH&&!turned&&matchMedia('(orientation:portrait)').matches) showRotate();
-  else showOnboard();
+  askRotate=CAN_TOUCH&&!turned;
 }
 /* Turning the phone answers the card, so it stops asking. The CSS has already
    hidden it by then — this is what clears the flag and lets the controls hint
@@ -1447,12 +1519,86 @@ const mat=(c,o={})=>new T.MeshLambertMaterial(Object.assign({color:c},o));
 const NULL_PNG='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 const gltfMgr=new T.LoadingManager();
 gltfMgr.setURLModifier(u=>/(cybercity|scifi)\.png$/.test(u)?NULL_PNG:u);
-const gltf=new GLTFLoader(gltfMgr), texL=new T.TextureLoader();
-/* Both atlases are requested up front, not lazily from inside a GLTFLoader
-   callback. Created late, the texture never made it onto the props — every
-   model rendered as a black silhouette while the identical texture on a plane
-   was fine. Two requests at startup, and the ordering stops mattering. */
-/* Every .glb and both atlases carry a version, the way wall.jpg and badge.jpg
+const gltf=new GLTFLoader(gltfMgr), imgL=new T.ImageLoader();
+
+/* ═══ load order ════════════════════════════════════════════════
+   Nothing waits for everything. Files come down in three tiers and each prop
+   or picture fades in when it is complete, so a slow connection gets a room
+   that furnishes itself instead of a locked door.
+
+     0  what the arrival framing is about: the desk, its chair, the main wall
+     1  the rest of the furniture and the smaller pictures
+     2  characters and scraps, which nobody is missing yet
+
+   By importance rather than by what is on screen: the orbit is so narrow that
+   nearly all of the room is in frame from the start.
+
+   A tier opens when the one before it has settled, or when nothing in it has
+   settled for STALL_MS: one dead request must not hold back the others. */
+const TIER={desk:0,chair2:0,keyboard:0,mouse:0,mousepad:0};
+const STALL_MS=10000;
+const tiers=[0,1,2].map(()=>({jobs:[],left:0,total:0,open:false,late:false}));
+let modelsIn=false, coreIn=false, stallT=0;
+function later(n,start){
+  const t=tiers[n]; t.left++; t.total++;
+  const run=()=>{
+    let settled=false;
+    start(()=>{
+      if(settled) return; settled=true; t.left--;
+      if(n===0) bootProgress(.5+.5*(t.total-t.left)/t.total);
+      advance();
+    });
+  };
+  if(t.open) run(); else t.jobs.push(run);
+}
+function advance(stalled){
+  clearTimeout(stallT);
+  coreIn=tiers[0].left===0;
+  modelsIn=tiers.every(t=>t.left===0);
+  if(modelsIn) return;
+  if(stalled) tiers.forEach(t=>{ if(t.open) t.late=true });
+  const next=tiers.find((t,i)=>!t.open&&tiers.slice(0,i).every(p=>p.left===0||p.late));
+  if(next){ next.open=true; next.jobs.splice(0).forEach(run=>run()) }
+  if(tiers.some(t=>!t.open)) stallT=setTimeout(()=>advance(true),STALL_MS);
+}
+/* Open from the start, so its requests leave while the rest of this module is
+   still building the room. Callbacks cannot land until that has finished. */
+tiers[0].open=true;
+
+const FADE_MS=450, fades=[];
+function fadeIn(step){
+  if(REDUCED_MOTION||booting()){ step(1); return }   // nobody sees a fade behind the poster
+  step(0); fades.push({t:0,step});
+}
+function stepFades(dt){
+  for(let i=fades.length-1;i>=0;i--){
+    const f=fades[i]; f.t=Math.min(1,f.t+dt/FADE_MS); f.step(f.t);
+    if(f.t===1) fades.splice(i,1);
+  }
+}
+/* Depth writes stay on through the fade, so a prop dissolves in as one solid
+   thing rather than showing its own far side. */
+function fadeMeshes(meshes){
+  const mats=[...new Set(meshes.map(m=>m.material))];
+  fadeIn(k=>mats.forEach(m=>{ m.transparent=k<1; m.opacity=k }));
+}
+function lateTex(n,url,ready){
+  const t=new T.Texture(); t.colorSpace=T.SRGBColorSpace;
+  later(n,done=>imgL.load(url,im=>{
+    t.image=im; t.needsUpdate=true; if(ready) ready(); done();
+  },undefined,()=>{ console.error('image did not load: '+url); done() }));
+  return t;
+}
+/* An unloaded map samples black, so a screen starts black and is brought up. */
+function lateScreen(n,url){
+  const m=screenMat(sharpenTexture(lateTex(n,url,()=>fadeIn(k=>m.color.setScalar(k)))));
+  return m;
+}
+/* The texture objects exist up front even though their pixels arrive later.
+   Created inside a GLTFLoader callback instead, the texture never made it onto
+   the props: every model rendered as a black silhouette while the identical
+   texture on a plane was fine. */
+/* Every .glb and both atlases carry a version, the way the wall sheets and badge.jpg
    already do. It is not decoration: models/planter.glb stopped being the model
    it used to be — it is the pot half of one whose other half was a tree on a
    texture this loader cannot carry — and both atlases were re-tinted around
@@ -1463,28 +1609,33 @@ const gltf=new GLTFLoader(gltfMgr), texL=new T.TextureLoader();
    The atlas name inside each .glb stays unversioned and still matches the null
    image the manager swaps in below — that path never reaches the network. */
 const MODEL_V='?v=4';
-const ATLAS={cybercity:texL.load('demos/models/cybercity.png'+MODEL_V),
-             scifi:texL.load('demos/models/scifi.png'+MODEL_V)};
+const atlasWait={cybercity:[],scifi:[]};
+const atlasTex=(k,n)=>{
+  const open=()=>{ const q=atlasWait[k]; atlasWait[k]=null; q.forEach(f=>f()) };
+  return lateTex(n,'demos/models/'+k+'.webp'+MODEL_V,open);
+};
+const whenAtlas=(k,f)=>{ if(atlasWait[k]) atlasWait[k].push(f); else f() };
+const ATLAS={cybercity:atlasTex('cybercity',0),scifi:atlasTex('scifi',1)};
 for(const k in ATLAS){
   /* These are tightly packed Synty palette atlases, not photographs. Mipmaps
      and anisotropic filtering cross the unpadded UV islands and pull rainbow
      neighbours onto a polygon as its angle changes. Exact nearest sampling
      keeps each low-poly face on the colour swatch it was authored for. */
-  ATLAS[k].colorSpace=T.SRGBColorSpace;ATLAS[k].flipY=false;
+  ATLAS[k].flipY=false;
   ATLAS[k].magFilter=T.NearestFilter;ATLAS[k].minFilter=T.NearestFilter;
-  ATLAS[k].generateMipmaps=false;ATLAS[k].anisotropy=1;ATLAS[k].needsUpdate=true;
+  ATLAS[k].generateMipmaps=false;ATLAS[k].anisotropy=1;
 }
 const atlas=n=>ATLAS[n];
-let pending=0;
 const _bb=new T.Box3(), _sz=new T.Vector3();
 function prop(name,o){
   const g=new T.Group();
   g.position.set(o.x,o.y||0,o.z); g.rotation.y=o.ry||0;
   (o.parent||scene).add(g);
-  pending++;
-  gltf.load('demos/models/'+name+'.glb'+MODEL_V,res=>{
-    const root=res.scene, m=atlas(o.tex||'cybercity');
+  const art=o.tex||'cybercity';
+  later(TIER[name]??1,done=>gltf.load('demos/models/'+name+'.glb'+MODEL_V,res=>{
+    const root=res.scene, m=atlas(art), meshes=[];
     root.traverse(n2=>{ if(n2.isMesh){
+      meshes.push(n2);
       n2.material=new T.MeshLambertMaterial({map:m});
       n2.castShadow=o.castShadow!==false;
       n2.receiveShadow=o.receiveShadow!==false;
@@ -1503,25 +1654,27 @@ function prop(name,o){
     root.position.y-=_bb.min.y;
     root.position.z-=(_bb.min.z+_bb.max.z)/2;
     g.add(root);
-    // props arrive after occCand was built, so enrol them for occlusion fading
-    root.traverse(n2=>{ if(n2.isMesh) occCand.push(n2) });
-    sun.shadow.needsUpdate=true;
-    if(--pending===0) modelsIn=true;
     /* GLTFLoader routes anything thrown inside its onLoad handler to onError,
-       and onError here only decrements `pending` — so for as long as done()
-       was called bare, a throw inside one took out the rest of that prop's
-       setup and reported nothing at all. */
+       which here only settles the queue — so for as long as done() was called
+       bare, a throw inside one took out the rest of that prop's setup and
+       reported nothing at all. */
     if(o.done) try{ o.done(g,root) }
                catch(err){ console.error('prop '+name+' done():',err) }
-  },undefined,()=>{ if(--pending===0) modelsIn=true });
+    /* Hidden until its atlas is in, or it stands there as a black silhouette.
+       After done(), because volumeFX clones this root and a clone keeps the
+       flag. */
+    root.visible=false;
+    whenAtlas(art,()=>{
+      root.visible=true;
+      // props arrive after occCand was built, so enrol them for occlusion fading
+      occCand.push(...meshes);
+      fadeMeshes(meshes);
+      sun.shadow.needsUpdate=true;
+    });
+    done();
+  },undefined,()=>{ console.error('model did not load: '+name); done() }));
   return g;
 }
-let modelsIn=false;
-/* Nothing behind the loading screen depends on the props having arrived, so a
-   model that never finishes downloading must not be able to hold the page
-   shut. It used to: `pending` only reaches zero when every load settles, and a
-   corrupt .glb once left the room permanently behind a Loading card. */
-setTimeout(()=>{ modelsIn=true },8000);
 const occCand=[];
 const box=(p,w,h,d,x,y,z,m)=>{                       // y = BOTTOM of the box
   const b=new T.Mesh(new T.BoxGeometry(w,h,d),m);
@@ -3593,7 +3746,7 @@ const gTube=listFor('holo',games.filter(g=>has(g,'Youtube')));
    Nothing in this file decides that any more: WALL_ZONES and WALL_SHEET_V come
    out of wall-layout.js, which tools/wallsheet.py generates in the same run
    that bakes the sheets. The hover maps a cell index straight back into a
-   zone's list, so that list and the picture in the JPEG have to agree exactly —
+   zone's list, so that list and the picture in the sheet have to agree exactly —
    and the way to guarantee it is not to check, it is to give them one source.
    A layout edited without re-baking leaves both on the old order, which is
    visibly nothing happening rather than invisibly the wrong game.
@@ -3629,7 +3782,7 @@ function zoneOf(id){
      by hand, which is what used to make "change a grid and reshape its plane"
      two steps with nothing but #qa=1 between them if you did only the first. */
   return {items,cols:z.cols,rows:z.rows,aspect:z.aspect,
-          src:'demos/models/'+z.sheet+'.jpg?v='+sheetV};
+          src:'demos/models/'+z.sheet+'.webp?v='+sheetV};
 }
 /* A zone's plane: the width is a room-layout decision, the height follows.
    The fallback is only reached when wall-layout.js did not load at all, and
@@ -3742,7 +3895,7 @@ monitor({id:'monR',x:.3,z:-25.8,ry:-.42,w:8,h:5,
 /* ── wall panel: every one of the 33, as their own cover art ──
    This used to be 33 coloured rectangles drawn into a canvas, because pulling
    33 thumbnails at runtime is 33 requests and about a megabyte of wall
-   decoration. tools/wallsheet.py bakes them into one 240 kB JPEG instead, so
+   decoration. tools/wallsheet.py bakes them into one sheet instead, so
    the wall now shows the actual games. */
 {
   /* PW and the position are room layout; PH is not — it is PW over the
@@ -3752,9 +3905,8 @@ monitor({id:'monR',x:.3,z:-25.8,ry:-.42,w:8,h:5,
   const PW=24, PX=-18, PY=26.5;
   const Z=zWall;
   const PH=planeH(Z,PW,11);
-  const wallTex=texL.load(Z?Z.src:'demos/models/wall.jpg');
-  wallTex.colorSpace=T.SRGBColorSpace;sharpenTexture(wallTex);
-  const sc=new T.Mesh(new T.PlaneGeometry(PW,PH),screenMat(wallTex));
+  const sc=new T.Mesh(new T.PlaneGeometry(PW,PH),
+                      lateScreen(0,Z?Z.src:'demos/models/wall.webp'));
   sc.position.set(PX,PY,BZ+.82); scene.add(sc);
   box(scene,PW+1.6,.8,1,PX,PY-PH/2-.8,BZ+.5,mFrame);
   box(scene,PW+1.6,.8,1,PX,PY+PH/2,BZ+.5,mFrame);
@@ -3801,9 +3953,7 @@ function sideWall(o){
   /* Height is the zone's, not the mounting's: 1x3 and 1x4 bake to different
      shapes, and the plane has to be whichever one its own sheet came out at. */
   const h=planeH(Z,o.w,o.h);
-  const tex=texL.load(Z.src);
-  tex.colorSpace=T.SRGBColorSpace; sharpenTexture(tex);
-  const sc=new T.Mesh(new T.PlaneGeometry(o.w,h),screenMat(tex));
+  const sc=new T.Mesh(new T.PlaneGeometry(o.w,h),lateScreen(1,Z.src));
   sc.position.set(o.x,o.y,o.z); sc.rotation.y=o.ry; scene.add(sc);
   /* Rails sit a little behind the sheet and overhang it, the way the back
      wall's do, so the panel reads as mounted rather than projected. */
@@ -4007,9 +4157,8 @@ const cornerLeds=[];
   deskRight.add(g);
   box(g,5.3,.51,2.88,0,0,.6,mMetal);
   const b=box(g,5.21,3.26,.47,0,.42,-.19,mDark); b.rotation.x=-.30;
-  const badge=texL.load('demos/models/badge.jpg?v=3');
-  badge.colorSpace=T.SRGBColorSpace;sharpenTexture(badge);
-  const sc=new T.Mesh(new T.PlaneGeometry(4.59,2.61),screenMat(badge));
+  const sc=new T.Mesh(new T.PlaneGeometry(4.59,2.61),
+                      lateScreen(1,'demos/models/badge.jpg?v=3'));
   sc.position.set(0,1.95,.43); sc.rotation.x=-.30; g.add(sc);
   addScreen({id:'card',name:'Contact & CV',tag:'hire me',col:'#ff5aa0',
     g,sc,w:4.59,h:2.61,kind:'contact',items:[
@@ -4379,8 +4528,7 @@ function chairPlush(parent){
   const scr=addScreen({id:'chairplush',name:'The penguin',
                        tag:'plush · holding the chair',
                        col:'#bcd9ee',g,sc,w:3,h:3,noPanel:true,volume:true});
-  pending++;
-  gltf.load('demos/models/chairplush.glb'+MODEL_V,res=>{
+  later(2,done=>gltf.load('demos/models/chairplush.glb'+MODEL_V,res=>{
     const src=res.scene; src.updateMatrixWorld(true);
     const geos=[];
     src.traverse(n=>{ if(n.isMesh){
@@ -4390,7 +4538,7 @@ function chairPlush(parent){
       if(q.index) q=q.toNonIndexed();
       geos.push(q);
     }});
-    if(!geos.length){ if(--pending===0) modelsIn=true; return }
+    if(!geos.length){ done(); return }
     const part=plushSplit(geos.length===1?geos[0]:mergeGeos(geos));
     const root=new T.Group();
     /* One material for every part. They were one primitive in the file and
@@ -4445,8 +4593,10 @@ function chairPlush(parent){
               r:0,rv:0,t:0,
               next:PW_GAP[0]+Math.random()*(PW_GAP[1]-PW_GAP[0])};
     sun.shadow.needsUpdate=true;
-    if(--pending===0) modelsIn=true;
-  },undefined,()=>{ if(--pending===0) modelsIn=true });
+    const shown=[]; root.traverse(n=>{ if(n.isMesh) shown.push(n) });
+    fadeMeshes(shown);
+    done();
+  },undefined,()=>{ console.error('model did not load: chairplush'); done() }));
 }
 /* Both quads are scaled rather than rebuilt, so the touch bump addScreen baked
    into the hit plane's geometry survives: it was built at o.w*hf and is scaled
@@ -4650,11 +4800,10 @@ function sofaCat(){
   addScreen({id:'sofacat',name:'The cat',tag:'dozing · try not to',
              col:'#ffbf7a',g,sc,w:6,h:4,noPanel:true,volume:true});
 
-  pending++;
-  gltf.load('demos/models/sofacat.glb'+MODEL_V,res=>{
+  later(2,done=>gltf.load('demos/models/sofacat.glb'+MODEL_V,res=>{
     const src=res.scene; src.updateMatrixWorld(true);
     const meshes=[]; src.traverse(n=>{ if(n.isMesh) meshes.push(n) });
-    if(!meshes.length){ if(--pending===0) modelsIn=true; return }
+    if(!meshes.length){ done(); return }
 
     /* One mesh and one material, unlike the last model's four. The loop is
        kept anyway: it costs nothing and the next cat will not be this one. */
@@ -4792,8 +4941,10 @@ function sofaCat(){
                 y0:root.position.y,cur:'doze',t:0,from:'doze',
                 queue:null,qi:0,idle:0,awake:false};
     sun.shadow.needsUpdate=true;
-    if(--pending===0) modelsIn=true;
-  },undefined,()=>{ if(--pending===0) modelsIn=true });
+    const shown=[]; root.traverse(n=>{ if(n.isMesh) shown.push(n) });
+    fadeMeshes(shown);
+    done();
+  },undefined,()=>{ console.error('model did not load: sofacat'); done() }));
 }
 /* The fitted animal's box, expressed in the sofa group's space — which is the
    space the three hover quads live in. Built from the root-local box and the
@@ -5443,8 +5594,9 @@ const posterGlow=[];
     const scrapMats=[], scrapMeshes=[];
     gCasual.forEach(x=>{
       const p=SCRAPS[x.title]; if(!p) return;
-      const t=texL.load(thumb(x.info)); t.colorSpace=T.SRGBColorSpace; sharpenTexture(t);
+      const t=sharpenTexture(lateTex(2,thumb(x.info),()=>{ m.visible=true }));
       const m=new T.Mesh(new T.PlaneGeometry(SCRAP_W*p[6],SCRAP_H*p[6]),scrapMat(t));
+      m.visible=false;
       m.position.set(p[0],p[1],p[2]);
       m.rotation.set(p[4],p[3],p[5],'YXZ');
       m.castShadow=false; m.receiveShadow=false;
@@ -6164,7 +6316,13 @@ function paintClock(h){
    a weaker version of the same scene. */
 const CYCLE=600000;
 const STARTS=[9.4,15.2,18.6,20.4,21.7];
-let timeH=STARTS[(Math.random()*STARTS.length)|0], auto=!REDUCED_MOTION;
+/* The first visit arrives at the hour the poster was shot at, so what the
+   visitor was already looking at comes alive instead of changing its light. */
+const POSTER_H=21.7;
+let beenHere=false;
+try{ beenHere=localStorage.getItem('room-visited')==='1';
+     localStorage.setItem('room-visited','1') }catch(_){}
+let timeH=beenHere?STARTS[(Math.random()*STARTS.length)|0]:POSTER_H, auto=!REDUCED_MOTION;
 const scrub=document.getElementById('scrub'), realBtn=document.getElementById('real');
 if(REDUCED_MOTION) realBtn.classList.remove('on');
 scrub.oninput=()=>{ auto=false; timeH=+scrub.value/60; realBtn.classList.remove('on') };
@@ -6199,8 +6357,10 @@ if(HP.has('w')){
    never push the camera through a wall or the ceiling — cheaper and steadier
    than collision, and it keeps the framing on the two walls that matter. */
 const HOME=V(-4,14,-20);
-let yaw=-.30, pit=.30, dist=58;                    // intro pulls in on load
+/* Starts at rest. The poster was shot from exactly here, and a pull-in would
+   have it dissolve into a different framing of the same room. */
 let tYaw=.32, tPit=.12, tDist=54;
+let yaw=tYaw, pit=tPit, dist=tDist;
 let drag=false, lx=0, ly=0, sx=0, sy=0, moved=0, downType='mouse';
 if(HP.has('cam')){
   const parts=HP.get('cam').split(',').map(Number);
@@ -7291,7 +7451,7 @@ function bodyFor(s){
     const ext=externalNote;
     const mail=primary.find(c=>c.title==='Email')||primary[0];
     return `<div class="cw">
-      <div class="plate"><img src="demos/models/portrait.jpg?v=1" alt="O Ngoc Duy"
+      <div class="plate"><img src="demos/models/portrait.webp" alt="O Ngoc Duy"
         width="680" height="1106"></div>
       <div class="cx">
         <span class="eyeb">Open to work</span>
@@ -7638,11 +7798,11 @@ async function runRoomQA(){
   rows.push({name:'Narrow-anchor layouts',pass:responsiveOk,aligned:'n/a',sharp:'n/a',layout:responsiveOk,
     controls:'n/a',links:'n/a',linkHit:'n/a',
     scroll:responsiveOk?'container query':'broken: '+narrowBad.join(', ')});
-  /* The covers on a wall are pixels in a baked JPEG; its hit targets are cell
-     indices into an array. Nothing running in the browser can read the JPEG,
+  /* The covers on a wall are pixels in a baked sheet; its hit targets are cell
+     indices into an array. Nothing running in the browser can read the sheet,
      so this checks the half that is checkable — every cell centre lands on the
      title the layout file put in that cell, in order, and no zone carries more
-     covers than its grid has cells. The other half, that the JPEG was baked
+     covers than its grid has cells. The other half, that the sheet was baked
      off the same list, is held by both coming out of one run of wallsheet.py. */
   const cellPt=new T.Vector3();
   const zoneRows=[];let mapOk=true;
@@ -7717,7 +7877,7 @@ async function runRoomQA(){
 if(HP.has('qa'))setTimeout(runRoomQA,0);
 
 /* ═══ loop ══════════════════════════════════════════════════════ */
-let alive=true, first=true, last=performance.now();
+let alive=true, last=performance.now();
 document.addEventListener('visibilitychange',()=>alive=!document.hidden);
 const P=new T.Vector3(), L=new T.Vector3();
 /* An exponential ease, converted from "this fraction of the way there per
@@ -7738,6 +7898,71 @@ const P=new T.Vector3(), L=new T.Vector3();
    every number below stays the number it was tuned to. dt is already clamped
    to 50 ms upstream, which caps the step a stalled frame can take. */
 const ease=(rate,dt)=>1-Math.pow(1-rate,dt*.06);
+
+/* The poster shows a furnished room, so it holds until the desk and the main
+   wall are standing behind it: lifting on the first frame would take the
+   furniture away and hand it back a piece at a time. Anyone who reaches for
+   the room gets it at once, and so does a deep link, which asked for a view
+   the poster is not of. POSTER_MS is the cap when the core is slow. */
+const POSTER_MS=4000;
+let liveAt=0, liftIn=2;
+const posterUp=on=>document.getElementById('poster').classList.toggle('off',!on);
+function liftPoster(){
+  if(!booting()) return;
+  document.documentElement.classList.remove('booting');
+  posterUp(glLost);
+  document.getElementById('load').classList.add('off');
+  greet();
+}
+function stepPoster(now){
+  if(!liveAt){
+    liveAt=now;
+    cv.addEventListener('pointerdown',liftPoster,{once:true});
+  }
+  /* Two frames after the core lands: its first draw is where the shaders
+     compile, and that hitch belongs behind the picture. */
+  if((coreIn&&--liftIn<=0)||now-liveAt>POSTER_MS||focus_||location.hash.length>1) liftPoster();
+}
+
+/* ═══ losing the graphics context ═══════════════════════════════
+   A phone short of memory takes WebGL away from a page, most often while the
+   page is in the background, and the canvas goes black with no error. three.js
+   asks for it back and rebuilds itself when it comes. What is left to do here
+   is cover the gap, and say something if it never comes.
+
+   The wait is not counted while the page is hidden: a browser may hold the
+   context until the visitor returns, and they should not come back to a
+   failure notice for something about to fix itself. */
+const LOST_MS=2000;
+const lostCard=document.getElementById('lost');
+let glLost=false, lostT=0;
+function armLost(){
+  clearTimeout(lostT);
+  if(!glLost||document.hidden) return;
+  lostT=setTimeout(()=>{
+    /* Filled in now rather than in the markup: a live region is only read out
+       when its contents change. */
+    lostCard.innerHTML='<b>The 3D view stopped</b>'+
+      '<p>Your device took back the graphics memory it was using.</p>'+
+      '<div><button type="button">Reload 3D</button>'+
+      '<a href="demos/portfolio-2d.html">View 2D</a></div>';
+    lostCard.querySelector('button').onclick=()=>location.reload();
+    lostCard.classList.add('on');
+  },LOST_MS);
+}
+cv.addEventListener('webglcontextlost',()=>{
+  glLost=true; document.documentElement.classList.add('gl-lost');
+  posterUp(true); armLost();
+});
+cv.addEventListener('webglcontextrestored',()=>{
+  glLost=false; clearTimeout(lostT);
+  document.documentElement.classList.remove('gl-lost');
+  lostCard.classList.remove('on'); lostCard.textContent='';
+  /* The shadow map went with the context, and it is only drawn on request. */
+  sun.shadow.needsUpdate=true;
+  posterUp(booting());
+});
+document.addEventListener('visibilitychange',armLost);
 
 function tick(now){
   requestAnimationFrame(tick);
@@ -7978,13 +8203,14 @@ function tick(now){
   cellMarkUpdate(dt);
   if(hot){ tip.style.left=mx+'px'; tip.style.top=my+'px' }
   occUpdate();
+  stepFades(dt);
 
   renderer.render(scene,camera);
   if(window.__dbgTick) __dbgTick(now);
   if(focus_&&b>.35){
     placePanel(focus_);glass.classList.add('on');
   }else if(!focus_)glass.classList.remove('on');
-  if(first&&modelsIn){first=false;document.getElementById('load').classList.add('off')}
+  if(booting()) stepPoster(now);
 }
 /* ── the debug readout ───────────────────────────────────────────
    Five taps inside a 100x100 square in the bottom-left corner. There is no

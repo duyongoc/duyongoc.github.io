@@ -24,7 +24,7 @@ tinted twice and a run with nothing new to do rewrites nothing.
 """
 import colorsys, json, os, struct, sys
 from collections import Counter
-from PIL import Image
+from PIL import Image, ImageChops, ImageDraw
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODELS = os.path.join(ROOT, 'demos/models')
@@ -34,6 +34,15 @@ USES = {'cybercity': ['desk', 'chair2', 'keyboard', 'mouse', 'mousepad',
                       'planter', 'shelf', 'sidetable', 'console', 'crate',
                       'bin', 'vending'],
         'scifi': ['sofa', 'locker', 'plant', 'plant2', 'bloom']}
+# Drawn from the atlas but never offered to the tint, so its colours are the
+# pack's own. ship() still has to know about it, or it would come out black.
+UNTINTED = {'cybercity': ['boba'], 'scifi': []}
+# On disk, placed nowhere.
+UNPLACED = {'lamp'}
+# Texels kept around what the UVs cover. Multisampling shades a silhouette pixel
+# at a point just outside its triangle, so the room does read past the UV edge:
+# with a margin of a couple of texels, prop outlines picked up the blanked area.
+MARGIN = 48
 TARGET_SIZE = 1024
 
 # hue window counted as "the offending yellow", in degrees
@@ -111,7 +120,59 @@ def restyle(rgb):
     return tuple(round(c * 255) for c in colorsys.hsv_to_rgb(nh, ns, nv))
 
 
+def reach(atlas, size):
+    """A mask of the atlas area the placed models' triangles cover. Whole
+    bounding boxes, grown by MARGIN."""
+    mask = Image.new('L', (size, size), 0)
+    d = ImageDraw.Draw(mask)
+    for name in USES[atlas] + UNTINTED[atlas]:
+        g, bins = read_glb(os.path.join(MODELS, name + '.glb'))
+        for prim in (p for m in g['meshes'] for p in m['primitives']):
+            uv = accessor(g, bins, prim['attributes']['TEXCOORD_0'])
+            order = ([i for i, in accessor(g, bins, prim['indices'])]
+                     if 'indices' in prim else range(len(uv)))
+            for k in range(0, len(order) - 2, 3):
+                tri = [uv[i] for i in order[k:k + 3]]
+                # the room's atlas textures clamp, so an outside UV reads the edge
+                x, y = [[min(1, max(0, t[a])) * size for t in tri] for a in (0, 1)]
+                d.rectangle([int(min(x)) - MARGIN, int(min(y)) - MARGIN,
+                             int(max(x)) + MARGIN, int(max(y)) + MARGIN], fill=255)
+    return mask
+
+
+def unlisted():
+    """Models that draw from an atlas and are in no list above. One of these
+    would ship as a black prop, so it stops the run instead."""
+    known = UNPLACED.union(*USES.values(), *UNTINTED.values())
+    out = []
+    for f in sorted(os.listdir(MODELS)):
+        if f.endswith('.glb') and f[:-4] not in known:
+            g, _ = read_glb(os.path.join(MODELS, f))
+            if any('uri' in i for i in g.get('images', [])):
+                out.append(f)
+    return out
+
+
+def ship(im, atlas):
+    """The copy the room downloads: same size, and lossless, because these are
+    sampled with NearestFilter and a lossy swatch would show its noise.
+
+    What it drops is every texel no placed model can reach. The pack's atlas
+    colours hundreds of props and the room has a couple of dozen, so nearly all
+    of the file was paint for things that are not here. The .png stays whole:
+    it is what this tool reads back, and a prop added later needs its swatch."""
+    im = ImageChops.multiply(im, Image.merge('RGB', [reach(atlas, im.width)] * 3))
+    out = os.path.join(MODELS, atlas + '.webp')
+    im.save(out, 'WEBP', lossless=True, quality=100, method=6)
+    print('   shipped as %s.webp, %.0f kB' % (atlas, os.path.getsize(out) / 1024))
+
+
 def main():
+    missing = unlisted()
+    if missing:
+        print('not in USES or UNTINTED: %s — list each under the atlas its prop() '
+              'call names' % ', '.join(missing), file=sys.stderr)
+        return 1
     for atlas, names in USES.items():
         src = os.path.join(MODELS, atlas + '.png')
         if not os.path.exists(src):
@@ -153,11 +214,13 @@ def main():
             im.putdata([remap.get(p, p) for p in data])
         elif size == TARGET_SIZE:
             print('   already %d and nothing left to remap, untouched' % size)
+            ship(im, atlas)
             continue
 
         if size != TARGET_SIZE:
             im = im.resize((TARGET_SIZE, TARGET_SIZE), Image.NEAREST)
         im.save(src, 'PNG', optimize=True)
+        ship(im, atlas)
         print('   %d -> %d, %.0f kB' % (size, TARGET_SIZE, os.path.getsize(src) / 1024))
 
 

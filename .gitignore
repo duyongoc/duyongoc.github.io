@@ -6,3 +6,6 @@ tools/og-source.png
 
 # stray bytecode from importing a tool module
 tools/__pycache__/
+
+# tools/build.py output
+/_site/

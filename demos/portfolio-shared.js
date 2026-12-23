@@ -99,7 +99,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>
    instead of by a bake — thumb() rewrites an image path below, and the room
    builds a clip path out of CLIP_OF — so their URLs do not move when the file
    behind them does, and a browser holding the old bytes never finds out. The
-   place that showed is the wall: its cover is baked into a JPEG that carries
+   place that showed is the wall: its cover is baked into a sheet that carries
    WALL_SHEET_V and updates, while the readout that opens over it and the panel
    behind that go on playing the previous cut and drawing the previous crop.
 
@@ -117,11 +117,10 @@ const vsrc=p=>{
 };
 
 /* portfolio-data.js stores the full-size path; only the thumbnails are
-   shipped. Must agree with thumb_path() in tools/portfolio.py — which hashes
-   the same files vsrc() looks up, so the two cannot be pointed at different
-   pictures. */
+   shipped. tools/wallsheet.py encodes each .webp from the .jpg beside it, the
+   one thumb_path() in tools/portfolio.py names and the walls are baked from. */
 const thumb=p=>p?vsrc(p.replace('../images/','../images/thumb/')
-                       .replace(/\.(jpe?g|png)$/i,'.jpg')):'';
+                       .replace(/\.(jpe?g|png)$/i,'.webp')):'';
 
 const externalNote='<span class="sr"> (opens externally)</span>';
 

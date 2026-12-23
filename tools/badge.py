@@ -23,7 +23,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # generation of JPEG ringing out of a picture that gets magnified afterwards.
 SRC = os.path.join(ROOT, 'images/user-3.png')
 OUT = os.path.join(ROOT, 'demos/models/badge.jpg')
-PLATE = os.path.join(ROOT, 'demos/models/portrait.jpg')
+PLATE = os.path.join(ROOT, 'demos/models/portrait.webp')
 
 W, H = 704, 400                     # the card is 4.4 x 2.5 world units
 FACE = (272, 74, 468, 322)          # head-and-shoulders box in the source
@@ -106,11 +106,12 @@ def main():
     # The DOM portrait is intentionally larger than the old 256 px thumbnail:
     # it can occupy roughly one third of a projected panel without upscaling.
     out2 = os.path.join(ROOT, 'demos/models/avatar.jpg')
-    portrait.resize((AVATAR_SIZE, AVATAR_SIZE), Image.LANCZOS).save(
-        out2, 'JPEG', quality=90, optimize=True, subsampling=0)
+    face = portrait.resize((AVATAR_SIZE, AVATAR_SIZE), Image.LANCZOS)
+    face.save(out2, 'JPEG', quality=90, optimize=True, subsampling=0)   # the manifest icon
+    face.save(out2[:-4] + '.webp', 'WEBP', quality=90, method=6)        # what the page shows
 
     plate.resize((PLATE_W, PLATE_H), Image.LANCZOS).save(
-        PLATE, 'JPEG', quality=90, optimize=True, subsampling=0)
+        PLATE, 'WEBP', quality=90, method=6)
 
     card = Image.new('RGB', (W, H), (13, 20, 34))
     d = ImageDraw.Draw(card)
@@ -154,6 +155,8 @@ def main():
         bx += w + 2 + (seed >> 8) % 3
     d.text((tx, by + bh + 8), 'HO CHI MINH CITY', font=mono(13), fill=(85, 105, 124))
 
+    # Stays a JPEG with full-resolution chroma. WebP halves the colour resolution
+    # and it shows here: the thin cyan type goes grey.
     card.save(OUT, 'JPEG', quality=90, optimize=True, subsampling=0)
     print('%s  %dx%d  %.0f kB' % (OUT, W, H, os.path.getsize(OUT) / 1024))
     print('%s  %dx%d  %.0f kB' %

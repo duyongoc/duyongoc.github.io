@@ -62,7 +62,7 @@ The room evaluates a rule against live data, so a new reskin reaches the reskin
 monitor by *being* a reskin — nobody re-runs anything. A list is taken exactly
 as written. Both on one prop is an error: pick one.
 
-Walls cannot take a rule. Their covers are pixels in a baked JPEG, so they have
+Walls cannot take a rule. Their covers are pixels in a baked image, so they have
 to be named.
 
 ### What is not in this file
@@ -105,9 +105,9 @@ python3 tools/wallsheet.py
 ```
 
 ```
-demos/models/wall.jpg        1600x735   4x3  11 tiles + plate   279 kB  aspect 2.177
-demos/models/wall-left.jpg    560x1029  1x3   3 tiles           110 kB  aspect 0.544
-demos/models/wall-right.jpg   560x1372  1x4   4 tiles           109 kB  aspect 0.408
+demos/models/wall.webp       1600x735   4x3  11 tiles + plate   176 kB  aspect 2.177
+demos/models/wall-left.webp   560x1029  1x3   3 tiles            59 kB  aspect 0.544
+demos/models/wall-right.webp  560x1372  1x4   4 tiles            55 kB  aspect 0.408
 demos/wall-layout.js         3 zones, 18 covers, 4 props (trash 6, monitor 15, tablet 3, showreel 30), v=1736cdd6
 ```
 
@@ -135,7 +135,7 @@ have just become false:
 | --- | --- |
 | no clip for *X* | hovering that cover gets a still — `python3 tools/clips.py`. Three builds have no YouTube link at all and so can never have one: Topdown Sword, Game3d Racing, Game2d Black Ops |
 | a case file no longer hangs on zone 1 | the wall panel says all six do — fix the layout, or the copy in `room-3d.html` |
-| `og.jpg` is a photograph of this wall | the link preview is now stale; re-shoot it and run `tools/ogimage.py` |
+| `og.jpg` is a photograph of this wall | the link preview is now stale; re-shoot it and run `tools/ogimage.py`, then `tools/poster.py` for the loading picture |
 
 `#qa=1` in the room checks the cell-to-game mapping and each sheet's
 proportions against the plane it is mapped onto.
@@ -143,12 +143,12 @@ proportions against the plane it is mapped onto.
 ## Getting it onto the site
 
 GitHub Pages serves the repo as it stands and runs no Python. `build_layout.txt`
-is inert there — what the room reads is the baked JPEGs and the generated JS —
+is inert there — what the room reads is the baked sheets and the generated JS —
 so the commit has to carry the output, not just the input:
 
 ```sh
 python3 tools/wallsheet.py
-git add build_layout.txt demos/wall-layout.js demos/models/wall*.jpg
+git add build_layout.txt demos/wall-layout.js demos/models/wall*.webp
 git commit -m "reorder the wall" && git push
 ```
 

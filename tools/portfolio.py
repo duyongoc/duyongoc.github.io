@@ -107,10 +107,10 @@ def featured(path=SHARED):
 
 
 def thumb_path(p):
-    """A portfolio-data.js image path -> the thumbnail actually on disk.
+    """A portfolio-data.js image path -> the thumbnail the walls are baked from.
 
-    Must agree with thumb() in portfolio-shared.js: the full-size originals are
-    not shipped, and both pages rewrite every path the same way."""
+    The pages show the .webp beside it, which wallsheet.py encodes. Everything
+    but the extension must agree with thumb() in portfolio-shared.js."""
     p = p.replace('../images/', 'images/thumb/')
     return os.path.join(ROOT, re.sub(r'\.(jpe?g|png)$', '.jpg', p, flags=re.I))
 

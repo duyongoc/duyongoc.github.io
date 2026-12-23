@@ -14,8 +14,8 @@ WHAT THIS COVERS
   demos/portfolio-data.js, demos/portfolio-shared.js, demos/wall-layout.js
   and demos/room/; the Python in tools/; the written material in README.md
   and docs/; and the images and recordings made for this site --
-  demos/models/avatar.jpg, badge.jpg, og.jpg, wall.jpg, wall-left.jpg,
-  wall-right.jpg and the screen captures in demos/clips/.
+  demos/models/avatar.jpg, badge.jpg, og.jpg, poster*.webp,
+  wall*.webp and the screen captures in demos/clips/.
 
 
 WHAT YOU MAY DO WITHOUT ASKING
